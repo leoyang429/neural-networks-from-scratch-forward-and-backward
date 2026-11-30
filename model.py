@@ -12,11 +12,11 @@ def numerical_gradient(f, x, eps=1e-5):
     grad = np.zeros_like(x, dtype=float)
     for idx in np.ndindex(x.shape):
         x[idx] += eps
-        f1 = f(x)
+        f_plus = f(x)
         x[idx] -= 2 * eps
-        f2 = f(x)
+        f_minus = f(x)
         x[idx] += eps
-        grad[idx] = (f1 - f2) / (2 * eps)
+        grad[idx] = (f_plus - f_minus) / (2 * eps)
     return grad
 
 # Step 2 - gradient_check
