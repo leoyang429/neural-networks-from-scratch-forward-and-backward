@@ -24,8 +24,8 @@ def gradient_check(analytic_grad, numeric_grad, tol=1e-5):
     # TODO: Return max relative error between analytic and numeric gradients.
     a = np.array(analytic_grad)
     n = np.array(numeric_grad)
-    e = np.abs(a - n) / np.maximum(np.abs(a), np.maximum(np.abs(n), tol))
-    return np.max(e)
+    rel_error = np.abs(a - n) / np.maximum(np.maximum(np.abs(a), np.abs(n)), tol)
+    return np.max(rel_error)
 
 # Step 3 - make_dense (not yet solved)
 # TODO: implement
