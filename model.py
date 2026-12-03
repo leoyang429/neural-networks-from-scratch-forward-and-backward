@@ -104,8 +104,7 @@ def initialize_weights(in_dim, out_dim, scheme='he'):
       b: np.ndarray shape (out_dim,), near zero
     """
     # TODO: your approach here
-    rng = np.random.default_rng(seed=42)
-    W = rng.normal(0.0, (2 / in_dim) ** 0.5, (in_dim, out_dim))
+    W = np.random.randn(in_dim, out_dim) * np.sqrt(2.0 / in_dim)
     b = np.zeros((out_dim,), dtype=float)
     return (W, b)
 
@@ -251,8 +250,40 @@ def train_step(model, loss_fn, optimizer, x_batch, y_batch):
     optimizer['step'](param_grads)
     return loss
 
-# Step 11 - train (not yet solved)
-# TODO: implement
+# Step 11 - train
+def train(model, loss_fn, optimizer, x, y, epochs, batch_size, seed=0):
+    """Run a deterministic minibatch training loop.
+
+    Inputs:
+      model: sequential model dict with 'forward', 'backward', 'params'
+      loss_fn: callable (logits, y) -> (loss, d_logits)
+      optimizer: dict with 'step'(grads) applying in-place parameter updates
+      x: np.ndarray of shape (N, D) training features
+      y: np.ndarray of shape (N,) integer class labels
+      epochs: int, number of full passes over the data
+      batch_size: int, minibatch size
+      seed: int, RNG seed for deterministic shuffling / batching
+
+    Returns:
+      history: list[float] of length `epochs`; history[t] is the mean
+      train_step loss over minibatches in epoch t.
+      Model parameters are updated in place; shapes unchanged.
+    """
+    # TODO: your approach here
+    N, _ = x.shape
+    batch_num = max((N + batch_size - 1) // batch_size, 1)
+    rng = np.random.default_rng(seed=seed)
+    history = []
+    for e in range(epochs):
+        perm = rng.permutation(N)
+        x_shuffle, y_shuffle = x[perm], y[perm]
+        loss = 0
+        for b in range(batch_num):
+            start, end = b * batch_size, min((b+1) * batch_size, N)
+            x_batch, y_batch = x_shuffle[start:end], y_shuffle[start:end]
+            loss += train_step(model, loss_fn, optimizer, x_batch, y_batch)
+        history.append(loss / batch_num)
+    return history
 
 # Step 12 - design_network (not yet solved)
 # TODO: implement
