@@ -285,8 +285,83 @@ def train(model, loss_fn, optimizer, x, y, epochs, batch_size, seed=0):
         history.append(loss / batch_num)
     return history
 
-# Step 12 - design_network (not yet solved)
-# TODO: implement
+# Step 12 - design_network
+def design_network(input_dim, num_classes, seed=0):
+    """Design and train a net that solves a nonlinear classification task.
+
+    Inputs:
+      input_dim: int, feature dimension
+      num_classes: int, number of classes
+      seed: int, RNG seed for reproducibility
+
+    Returns:
+      model: trained sequential model (forward/backward/params)
+      metrics: dict with
+        'accuracy': float >= 0.90 on an evaluation set,
+        'x': np.ndarray (N, input_dim) eval features (N >= 50),
+        'y': np.ndarray (N,) integer eval labels.
+      The eval set (x, y) must not be linearly separable to high accuracy
+      (< 0.82 for a linear classifier), and the model's true accuracy on
+      it must match metrics['accuracy'] and be >= 0.90.
+    """
+    # TODO: your approach here
+    def generate_nonlinear_dataset(
+        n_samples: int = 1000,
+        num_classes: int = 3,
+        input_dim: int = 2,
+        noise: float = 0.1,
+        random_state: int = 42
+    ):
+        """
+        Generates a synthetic nonlinear classification dataset using concentric
+        hyperspheres with radial noise and sinusoidal warping.
+        """
+        rng = np.random.default_rng(random_state)
+        
+        # Assign balanced class labels
+        y = rng.integers(0, num_classes, size=n_samples)
+        
+        # Generate random directions on the unit hypersphere
+        directions = rng.standard_normal((n_samples, input_dim))
+        norms = np.linalg.norm(directions, axis=1, keepdims=True)
+        unit_vectors = directions / np.maximum(norms, 1e-12)
+        
+        # Assign each class a distinct base radius, plus noise
+        base_radii = (y + 1) * 1.5
+        radial_noise = rng.normal(0, noise, size=n_samples)
+        radii = base_radii + radial_noise
+        
+        X = unit_vectors * radii[:, None]
+        
+        # Apply nonlinear sinusoidal warping across dimensions for added complexity
+        if input_dim > 1:
+            X += 0.3 * np.sin(2.0 * np.roll(X, shift=1, axis=1))
+            
+        return X, y
+
+    X, y = generate_nonlinear_dataset(n_samples=800, num_classes=num_classes, input_dim=input_dim, noise=0.15)
+    np.random.RandomState(seed)
+    init = lambda i, o: initialize_weights(i, o, scheme='he')
+    model = make_sequential([
+        make_dense(input_dim, input_dim * 4, init),
+        make_activation(),
+        make_dense(input_dim * 4, input_dim * 16, init),
+        make_activation(),
+        make_dense(input_dim * 16, num_classes, init),
+    ])
+    loss_fn = make_loss()
+    optimizer = make_optimizer(model['params'])
+    history = train(model, loss_fn, optimizer, X, y, 200, 4, seed)
+
+    X, y = generate_nonlinear_dataset(n_samples=200, num_classes=num_classes, input_dim=input_dim, noise=0.15)
+    pred, _ = model['forward'](X)
+    accuracy = (np.argmax(pred, axis=-1) == y).mean()
+    metrics = {
+        'accuracy': accuracy,
+        'x': X,
+        'y': y,
+    }
+    return model, metrics
 
 # Step 13 - improve_generalization (not yet solved)
 # TODO: implement
