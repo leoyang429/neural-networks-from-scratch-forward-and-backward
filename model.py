@@ -254,7 +254,7 @@ def train_step(model, loss_fn, optimizer, x_batch, y_batch):
     return loss
 
 # Step 11 - train
-def train(model, loss_fn, optimizer, x, y, epochs, batch_size, seed=0):
+def train(model, loss_fn, optimizer, x, y, epochs, batch_size, seed=0, early_stop_dict=None):
     """Run a deterministic minibatch training loop.
 
     Inputs:
@@ -273,10 +273,12 @@ def train(model, loss_fn, optimizer, x, y, epochs, batch_size, seed=0):
       Model parameters are updated in place; shapes unchanged.
     """
     # TODO: your approach here
+    from copy import deepcopy
     N, _ = x.shape
     batch_num = max((N + batch_size - 1) // batch_size, 1)
     rng = np.random.default_rng(seed=seed)
     history = []
+    max_accuracy = 0.0
     for e in range(epochs):
         perm = rng.permutation(N)
         x_shuffle, y_shuffle = x[perm], y[perm]
@@ -286,6 +288,14 @@ def train(model, loss_fn, optimizer, x, y, epochs, batch_size, seed=0):
             x_batch, y_batch = x_shuffle[start:end], y_shuffle[start:end]
             loss += train_step(model, loss_fn, optimizer, x_batch, y_batch)
         history.append(loss / batch_num)
+        
+        if early_stop_dict is not None:
+            x_val, y_val = early_stop_dict['x_val'], early_stop_dict['y_val']
+            pred, _ = model['forward'](x_val)
+            accuracy = (np.argmax(pred, axis=-1) == y_val).mean()
+            if accuracy > max_accuracy:
+                max_accuracy = accuracy
+                early_stop_dict['optim_params'] = deepcopy(model['params'])
     return history
 
 # Step 12 - design_network
