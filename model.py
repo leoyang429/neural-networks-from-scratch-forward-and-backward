@@ -201,7 +201,7 @@ def forward_backward(model, loss_fn, x, y):
     return (loss, param_grads)
 
 # Step 9 - make_optimizer
-def make_optimizer(params, lr=1e-2, kind='sgd'):
+def make_optimizer(params, lr=1e-2, kind='sgd', weight_decay=0):
     """Build an optimizer that updates params in place.
 
     Inputs:
@@ -220,11 +220,14 @@ def make_optimizer(params, lr=1e-2, kind='sgd'):
         for grad, param in zip(grads, params):
             if isinstance(param, dict):
                 for key in param.keys():
+                    param[key] *= (1 - lr * weight_decay)
                     param[key] -= lr * grad[key]
             elif isinstance(param, list):
                 for i in range(len(param)):
+                    param[i] *= (1 - lr * weight_decay)
                     param[i] -= lr * grad[i]
             else:
+                param *= (1 - lr * weight_decay)
                 param -= lr * grad
     return {
         'step': step,
@@ -389,46 +392,27 @@ def improve_generalization(baseline_model_fn, x_train, y_train, x_val, y_val, se
       predictions are non-constant (not a trivial single-class predictor)
     """
     # TODO: your approach here
-    import copy
-    np.random.RandomState(seed)
-    baseline_model = baseline_model_fn()
-    improved_model = baseline_model_fn()
+    epochs = 1000
+    batch_size = 4
     loss_fn = make_loss()
-    baseline_optimizer = make_optimizer(baseline_model['params'], lr=0.01)
-    improved_optimizer = make_optimizer(improved_model['params'], lr=0.005)
-    N, _ = x_train.shape
-    batch_size = 8
-    batch_num = max((N + batch_size - 1) // batch_size, 1)
-    rng = np.random.default_rng(seed=seed)
-    best_acc, best_pred, optim_params = -1, None, None
-    for e in range(2000):
-        perm = rng.permutation(N)
-        x_shuffle, y_shuffle = x_train[perm], y_train[perm]
-        loss = 0
-        for b in range(batch_num):
-            start, end = b * batch_size, min((b+1) * batch_size, N)
-            x_batch, y_batch = x_shuffle[start:end], y_shuffle[start:end]
-            loss += train_step(baseline_model, loss_fn, baseline_optimizer, x_batch, y_batch)
-        
-        for b in range(batch_num):
-            start, end = b * batch_size, min((b+1) * batch_size, N)
-            x_batch, y_batch = x_shuffle[start:end], y_shuffle[start:end]
-            loss += train_step(improved_model, loss_fn, improved_optimizer, x_batch, y_batch)
-        
-        pred, _ = improved_model['forward'](x_val)
-        accuracy = (np.argmax(pred, axis=-1) == y_val).mean()
-        final_acc = accuracy
-        if accuracy > best_acc:
-            best_acc = accuracy
-            optim_params = copy.deepcopy(improved_model['params'])
-            best_pred = np.argmax(pred, axis=-1)
-    pred, _ = baseline_model['forward'](x_val)
-    final_acc = (np.argmax(pred, axis=-1) == y_val).mean()
-    improved_model['params'] = optim_params
+    
+    baseline_model = baseline_model_fn()
+    baseline_optimizer = make_optimizer(baseline_model['params'])
+    baseline_history = train(baseline_model, loss_fn, baseline_optimizer, x_train, y_train, epochs, batch_size, seed)
+    
+    improved_model = baseline_model_fn()
+    improved_optimizer = make_optimizer(improved_model['params'], weight_decay=1e-4)
+    improved_history = train(improved_model, loss_fn, improved_optimizer, x_train, y_train, epochs, batch_size, seed)
+    
+    baseline_preds, _ = baseline_model['forward'](x_val)
+    baseline_val_accuracy = (np.argmax(baseline_preds, axis=-1) == y_val).mean()
+    improved_preds, _ = improved_model['forward'](x_val)
+    improved_val_accuracy = (np.argmax(improved_preds, axis=-1) == y_val).mean()
+    
     return {
-        'val_accuracy': best_acc,
-        'baseline_val_accuracy': final_acc,
-        'predictions': best_pred,
+        'val_accuracy': improved_val_accuracy,
+        'baseline_val_accuracy': baseline_val_accuracy,
+        'predictions': np.argmax(improved_preds, axis=-1),
         'model': improved_model,
     }
 
