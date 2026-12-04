@@ -403,16 +403,22 @@ def improve_generalization(baseline_model_fn, x_train, y_train, x_val, y_val, se
     """
     # TODO: your approach here
     epochs = 1000
-    batch_size = 4
+    batch_size = 8
     loss_fn = make_loss()
+    np.random.RandomState(seed)
     
     baseline_model = baseline_model_fn()
     baseline_optimizer = make_optimizer(baseline_model['params'])
     baseline_history = train(baseline_model, loss_fn, baseline_optimizer, x_train, y_train, epochs, batch_size, seed)
     
     improved_model = baseline_model_fn()
-    improved_optimizer = make_optimizer(improved_model['params'], weight_decay=1e-4)
-    improved_history = train(improved_model, loss_fn, improved_optimizer, x_train, y_train, epochs, batch_size, seed)
+    improved_optimizer = make_optimizer(improved_model['params'], weight_decay=1e-2)
+    early_stop_dict = {
+        'x_val': x_val,
+        'y_val': y_val,
+    }
+    improved_history = train(improved_model, loss_fn, improved_optimizer, x_train, y_train, epochs, batch_size, seed, early_stop_dict)
+    improved_model['params'] = early_stop_dict['optim_params']
     
     baseline_preds, _ = baseline_model['forward'](x_val)
     baseline_val_accuracy = (np.argmax(baseline_preds, axis=-1) == y_val).mean()
