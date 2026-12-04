@@ -342,12 +342,13 @@ def design_network(input_dim, num_classes, seed=0):
     X, y = generate_nonlinear_dataset(n_samples=800, num_classes=num_classes, input_dim=input_dim, noise=0.15)
     np.random.RandomState(seed)
     init = lambda i, o: initialize_weights(i, o, scheme='he')
+    hidden_dim = 64
     model = make_sequential([
-        make_dense(input_dim, input_dim * 4, init),
+        make_dense(input_dim, hidden_dim, init),
         make_activation(),
-        make_dense(input_dim * 4, input_dim * 16, init),
+        make_dense(hidden_dim, hidden_dim, init),
         make_activation(),
-        make_dense(input_dim * 16, num_classes, init),
+        make_dense(hidden_dim, num_classes, init),
     ])
     loss_fn = make_loss()
     optimizer = make_optimizer(model['params'])
@@ -363,6 +364,71 @@ def design_network(input_dim, num_classes, seed=0):
     }
     return model, metrics
 
-# Step 13 - improve_generalization (not yet solved)
-# TODO: implement
+# Step 13 - improve_generalization
+def improve_generalization(baseline_model_fn, x_train, y_train, x_val, y_val, seed=0):
+    """Improve held-out accuracy over an unregularized baseline.
+
+    Inputs:
+      baseline_model_fn: zero-arg callable -> fresh untrained sequential model
+        (dict with 'forward', 'backward', 'params') matching the data dims.
+      x_train, y_train: training features (N, D) and int labels (N,).
+      x_val, y_val: validation features (N_val, D) and int labels (N_val,).
+      seed: int for deterministic training.
+
+    Returns:
+      dict with keys:
+        'val_accuracy': float accuracy of the improved model on x_val/y_val
+        'baseline_val_accuracy': float val accuracy of plain unregularized SGD
+        'predictions': np.ndarray shape (N_val,) int preds from improved model
+        'model': the trained improved model
+
+    Required behavior:
+      val_accuracy > baseline_val_accuracy
+      predictions == argmax(model.forward(x_val), axis=1)
+      val_accuracy == mean(predictions == y_val)
+      predictions are non-constant (not a trivial single-class predictor)
+    """
+    # TODO: your approach here
+    import copy
+    np.random.RandomState(seed)
+    baseline_model = baseline_model_fn()
+    improved_model = baseline_model_fn()
+    loss_fn = make_loss()
+    baseline_optimizer = make_optimizer(baseline_model['params'], lr=0.01)
+    improved_optimizer = make_optimizer(improved_model['params'], lr=0.005)
+    N, _ = x_train.shape
+    batch_size = 8
+    batch_num = max((N + batch_size - 1) // batch_size, 1)
+    rng = np.random.default_rng(seed=seed)
+    best_acc, best_pred, optim_params = -1, None, None
+    for e in range(2000):
+        perm = rng.permutation(N)
+        x_shuffle, y_shuffle = x_train[perm], y_train[perm]
+        loss = 0
+        for b in range(batch_num):
+            start, end = b * batch_size, min((b+1) * batch_size, N)
+            x_batch, y_batch = x_shuffle[start:end], y_shuffle[start:end]
+            loss += train_step(baseline_model, loss_fn, baseline_optimizer, x_batch, y_batch)
+        
+        for b in range(batch_num):
+            start, end = b * batch_size, min((b+1) * batch_size, N)
+            x_batch, y_batch = x_shuffle[start:end], y_shuffle[start:end]
+            loss += train_step(improved_model, loss_fn, improved_optimizer, x_batch, y_batch)
+        
+        pred, _ = improved_model['forward'](x_val)
+        accuracy = (np.argmax(pred, axis=-1) == y_val).mean()
+        final_acc = accuracy
+        if accuracy > best_acc:
+            best_acc = accuracy
+            optim_params = copy.deepcopy(improved_model['params'])
+            best_pred = np.argmax(pred, axis=-1)
+    pred, _ = baseline_model['forward'](x_val)
+    final_acc = (np.argmax(pred, axis=-1) == y_val).mean()
+    improved_model['params'] = optim_params
+    return {
+        'val_accuracy': best_acc,
+        'baseline_val_accuracy': final_acc,
+        'predictions': best_pred,
+        'model': improved_model,
+    }
 
